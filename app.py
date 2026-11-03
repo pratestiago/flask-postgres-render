@@ -1439,15 +1439,30 @@ LEFT JOIN competicao_confronto_jogos jv
         # CHAMPIONS - QUARTAS DE FINAL
         # ==============================
 
-        cursor.execute("""
+            cursor.execute("""
             SELECT
                 cc.ordem_na_fase,
+
+                cc.time_a_id,
                 ta.nome_time,
                 ca.nome,
                 cc.ranking_a,
+
+                cc.time_b_id,
                 tb.nome_time,
                 cb.nome,
-                cc.ranking_b
+                cc.ranking_b,
+
+                ji.pontuacao_a,
+                ji.pontuacao_b,
+                jv.pontuacao_a,
+                jv.pontuacao_b,
+
+                cc.pontuacao_a,
+                cc.pontuacao_b,
+                cc.vencedor_id,
+                cc.status
+
             FROM competicao_confrontos cc
 
             JOIN competicao_fases cf
@@ -1465,11 +1480,16 @@ LEFT JOIN competicao_confronto_jogos jv
             LEFT JOIN cartoleiros cb
                 ON cb.id = tb.cartoleiro_id
 
+            LEFT JOIN competicao_confronto_jogos ji
+                ON ji.confronto_id = cc.id
+               AND ji.ordem = 1
+
+            LEFT JOIN competicao_confronto_jogos jv
+                ON jv.confronto_id = cc.id
+               AND jv.ordem = 2
+
             WHERE cc.competicao_id = %s
-              AND LOWER(cf.nome_fase) IN (
-                  'quartas de final',
-                  'quartas'
-              )
+              AND LOWER(cf.nome_fase) = 'quartas de final'
 
             ORDER BY cc.ordem_na_fase
         """, (competicao_id,))
@@ -1478,18 +1498,38 @@ LEFT JOIN competicao_confronto_jogos jv
 
         for (
             ordem,
-            time_a, cartoleiro_a, ranking_a,
-            time_b, cartoleiro_b, ranking_b
+            time_a_id, time_a, cartoleiro_a, ranking_a,
+            time_b_id, time_b, cartoleiro_b, ranking_b,
+            ida_a, ida_b,
+            volta_a, volta_b,
+            total_a, total_b,
+            vencedor_id, status
         ) in cursor.fetchall():
 
             confrontos_quartas.append({
                 "ordem": ordem,
+
+                "time_a_id": time_a_id,
                 "time_a": time_a,
                 "cartoleiro_a": cartoleiro_a,
                 "ranking_a": ranking_a,
+
+                "time_b_id": time_b_id,
                 "time_b": time_b,
                 "cartoleiro_b": cartoleiro_b,
-                "ranking_b": ranking_b
+                "ranking_b": ranking_b,
+
+                "ida_a": ida_a,
+                "ida_b": ida_b,
+
+                "volta_a": volta_a,
+                "volta_b": volta_b,
+
+                "total_a": total_a,
+                "total_b": total_b,
+
+                "vencedor_id": vencedor_id,
+                "status": status
             })   
             
     finally:

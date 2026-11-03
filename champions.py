@@ -2248,7 +2248,10 @@ def processar_champions(conn, ano, rodada):
             criar_quartas_champions(
                 cursor,
                 ano
-            )         
+            )
+         
+        elif rodada == 33:
+         processar_ida_quartas_champions(cursor, ano)             
 
         
                       
@@ -4668,4 +4671,127 @@ def criar_quartas_champions(cursor, ano):
             indice // 2 + 1
         ))
 
-    print("[Champions] 4 confrontos das quartas criados.")           
+    print("[Champions] 4 confrontos das quartas criados.") 
+    
+    
+# =========================================================
+# CHAMPIONS - QUARTAS DE FINAL - RODADA 33 (IDA)
+# =========================================================
+
+def processar_ida_quartas_champions(cursor, ano):
+
+    print("[Champions] Processando ida das quartas...")
+
+    # Localizar competição e fase
+    cursor.execute("""
+        SELECT c.id, cf.id
+        FROM competicoes c
+        JOIN competicao_fases cf
+            ON cf.competicao_id = c.id
+        WHERE c.tipo = 'champions'
+          AND c.ano = %s
+          AND LOWER(cf.nome_fase) = 'quartas de final'
+        LIMIT 1
+    """, (ano,))
+
+    dados = cursor.fetchone()
+
+    if not dados:
+        raise RuntimeError(
+            f"Quartas da Champions {ano} não encontradas."
+        )
+
+    competicao_id, fase_id = dados
+
+    # Localizar rodada 33
+    cursor.execute("""
+        SELECT id
+        FROM rodadas
+        WHERE ano = %s
+          AND numero = 33
+    """, (ano,))
+
+    rodada = cursor.fetchone()
+
+    if not rodada:
+        raise RuntimeError(
+            f"Rodada 33 de {ano} não encontrada."
+        )
+
+    rodada_id = rodada[0]
+
+    # Buscar os quatro confrontos
+    cursor.execute("""
+        SELECT id, time_a_id, time_b_id
+        FROM competicao_confrontos
+        WHERE competicao_id = %s
+          AND fase_id = %s
+        ORDER BY ordem_na_fase
+    """, (competicao_id, fase_id))
+
+    confrontos = cursor.fetchall()
+
+    if len(confrontos) != 4:
+        raise RuntimeError(
+            f"Esperados 4 confrontos, encontrados {len(confrontos)}."
+        )
+
+    for confronto_id, time_a_id, time_b_id in confrontos:
+
+        # Buscar pontuações reais da rodada 33
+        cursor.execute("""
+            SELECT time_id, pontos
+            FROM resultado_rodada
+            WHERE rodada_id = %s
+              AND time_id IN (%s, %s)
+        """, (rodada_id, time_a_id, time_b_id))
+
+        pontos = dict(cursor.fetchall())
+
+        if (
+            time_a_id not in pontos
+            or time_b_id not in pontos
+            or pontos[time_a_id] is None
+            or pontos[time_b_id] is None
+        ):
+            raise RuntimeError(
+                f"Pontuação incompleta no confronto {confronto_id} "
+                "da rodada 33."
+            )
+
+        # Registrar jogo de ida
+        cursor.execute("""
+            INSERT INTO competicao_confronto_jogos (
+                confronto_id,
+                rodada_id,
+                ordem,
+                pontuacao_a,
+                pontuacao_b,
+                processado_em
+            )
+            VALUES (%s, %s, 1, %s, %s, CURRENT_TIMESTAMP)
+            ON CONFLICT (confronto_id, ordem)
+            DO UPDATE SET
+                rodada_id = EXCLUDED.rodada_id,
+                pontuacao_a = EXCLUDED.pontuacao_a,
+                pontuacao_b = EXCLUDED.pontuacao_b,
+                processado_em = CURRENT_TIMESTAMP
+        """, (
+            confronto_id,
+            rodada_id,
+            pontos[time_a_id],
+            pontos[time_b_id]
+        ))
+
+    # Marcar os confrontos como em andamento
+    cursor.execute("""
+        UPDATE competicao_confrontos
+        SET status = 'em_andamento'
+        WHERE competicao_id = %s
+          AND fase_id = %s
+    """, (competicao_id, fase_id))
+
+    print(
+        "[Champions] Ida das quartas processada: "
+        "4 confrontos atualizados."
+    ) 

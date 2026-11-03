@@ -89,6 +89,9 @@ def processar_champions_duplas(conn, ano, rodada_atual):
         if rodada_atual >= 32 and semifinais:
             semifinais = processar_ida_semifinais(cursor, ano, semifinais)
 
+        if rodada_atual >= 33 and semifinais:
+            semifinais = processar_volta_semifinais(cursor, ano, semifinais)
+
         resultado = {
             "ranking": ranking,
             "grupos": grupos,
@@ -890,4 +893,54 @@ def processar_ida_semifinais(cursor, ano, semifinais):
         confronto["pontos_ida_b"] = pontos_b
         if pontos_a is not None and pontos_b is not None:
             confronto["status"] = "ida_encerrada"
+    return semifinais
+
+
+# =========================
+# PROCESSAR VOLTA DAS SEMIFINAIS (RODADA 33)
+# =========================
+def processar_volta_semifinais(cursor, ano, semifinais):
+    """Soma ida (32) e volta (33) e define os dois finalistas.
+
+    Em empate no agregado, desempata por PG e GP da fase de grupos
+    e, por último, pelo ranking inicial da rodada 20.
+    Não grava dados no banco.
+    """
+    pontos_rodada = buscar_pontos_rodada_duplas(cursor, ano, 33)
+
+    for confronto in semifinais:
+        dupla_a = confronto.get("dupla_a")
+        dupla_b = confronto.get("dupla_b")
+        if not dupla_a or not dupla_b:
+            continue
+
+        ida_a = confronto.get("pontos_ida_a")
+        ida_b = confronto.get("pontos_ida_b")
+        volta_a = pontos_rodada.get(dupla_a["id"])
+        volta_b = pontos_rodada.get(dupla_b["id"])
+
+        confronto["pontos_volta_a"] = volta_a
+        confronto["pontos_volta_b"] = volta_b
+
+        if any(p is None for p in (ida_a, ida_b, volta_a, volta_b)):
+            continue
+
+        total_a = round(ida_a + volta_a, 6)
+        total_b = round(ida_b + volta_b, 6)
+        confronto["total_a"] = total_a
+        confronto["total_b"] = total_b
+
+        if total_a > total_b:
+            vencedor = dupla_a
+        elif total_b > total_a:
+            vencedor = dupla_b
+        else:
+            criterio_a = (dupla_a.get("pg", 0), dupla_a.get("gp", 0), -dupla_a["posicao"])
+            criterio_b = (dupla_b.get("pg", 0), dupla_b.get("gp", 0), -dupla_b["posicao"])
+            vencedor = dupla_a if criterio_a > criterio_b else dupla_b
+            confronto["desempate"] = "campanha_fase_grupos"
+
+        confronto["vencedor"] = vencedor
+        confronto["status"] = "encerrado"
+
     return semifinais

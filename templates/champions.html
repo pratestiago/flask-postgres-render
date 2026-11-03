@@ -706,71 +706,134 @@
     <!-- ========================= -->
     <!-- QUARTAS DE FINAL -->
     <!-- ========================= -->
-    <div class="card">
-        <div class="card-header">
-            <h2>🏆 Quartas de Final</h2>
-            <span>Rodadas 33 e 34</span>
-        </div>
-
-        <div class="card-body">
-
-            {% if confrontos_quartas is defined and confrontos_quartas %}
-
-                <div style="overflow-x: auto;">
-                    <table class="tabela">
-                        <thead>
-                            <tr>
-                                <th>#</th>
-                                <th>Ranking</th>
-                                <th>Time A</th>
-                                <th></th>
-                                <th>Time B</th>
-                                <th>Ranking</th>
-                            </tr>
-                        </thead>
-
-                        <tbody>
-                            {% for confronto in confrontos_quartas %}
-                                <tr>
-                                    <td>{{ confronto.ordem }}</td>
-
-                                    <td>{{ confronto.ranking_a }}</td>
-
-                                    <td>
-                                        <strong>{{ confronto.time_a }}</strong>
-                                        {% if confronto.cartoleiro_a %}
-                                            <br>
-                                            <small>{{ confronto.cartoleiro_a }}</small>
-                                        {% endif %}
-                                    </td>
-
-                                    <td><strong>×</strong></td>
-
-                                    <td>
-                                        <strong>{{ confronto.time_b }}</strong>
-                                        {% if confronto.cartoleiro_b %}
-                                            <br>
-                                            <small>{{ confronto.cartoleiro_b }}</small>
-                                        {% endif %}
-                                    </td>
-
-                                    <td>{{ confronto.ranking_b }}</td>
-                                </tr>
-                            {% endfor %}
-                        </tbody>
-                    </table>
-                </div>
-
-                <small>⚔️ Confrontos definidos após a rodada 32.</small>
-
-            {% else %}
-
-                <p>⏳ Aguardando a definição dos classificados das oitavas de final.</p>
-
-            {% endif %}
-
-        </div>
+    
+<div class="card">
+    <div class="card-header">
+        <h2>🏆 Quartas de Final</h2>
+        <span>Rodadas 33 e 34</span>
     </div>
+
+    <div class="card-body">
+        {% if confrontos_quartas is defined and confrontos_quartas %}
+            <div style="overflow-x: auto;">
+                <table class="tabela">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Ranking</th>
+                            <th>Time A</th>
+                            <th>Ida</th>
+                            <th>Volta</th>
+                            <th>Total</th>
+                            <th></th>
+                            <th>Total</th>
+                            <th>Volta</th>
+                            <th>Ida</th>
+                            <th>Time B</th>
+                            <th>Ranking</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                        {% for confronto in confrontos_quartas %}
+                        <tr>
+                            <td>{{ confronto.ordem }}</td>
+                            <td>{{ confronto.ranking_a }}</td>
+
+                            <td>
+                                <strong>
+                                    {% if confronto.vencedor_id == confronto.time_a_id %}
+                                        ✅
+                                    {% endif %}
+                                    {{ confronto.time_a }}
+                                </strong>
+                                {% if confronto.cartoleiro_a %}
+                                    <br>
+                                    <small>{{ confronto.cartoleiro_a }}</small>
+                                {% endif %}
+                            </td>
+
+                            <td>
+                                {% if confronto.ida_a is not none %}
+                                    {{ "%.2f"|format(confronto.ida_a) }}
+                                {% else %}
+                                    —
+                                {% endif %}
+                            </td>
+
+                            <td>
+                                {% if confronto.volta_a is not none %}
+                                    {{ "%.2f"|format(confronto.volta_a) }}
+                                {% else %}
+                                    —
+                                {% endif %}
+                            </td>
+
+                            <td>
+                                <strong>
+                                    {% if confronto.total_a is not none %}
+                                        {{ "%.2f"|format(confronto.total_a) }}
+                                    {% else %}
+                                        —
+                                    {% endif %}
+                                </strong>
+                            </td>
+
+                            <td>×</td>
+
+                            <td>
+                                <strong>
+                                    {% if confronto.total_b is not none %}
+                                        {{ "%.2f"|format(confronto.total_b) }}
+                                    {% else %}
+                                        —
+                                    {% endif %}
+                                </strong>
+                            </td>
+
+                            <td>
+                                {% if confronto.volta_b is not none %}
+                                    {{ "%.2f"|format(confronto.volta_b) }}
+                                {% else %}
+                                    —
+                                {% endif %}
+                            </td>
+
+                            <td>
+                                {% if confronto.ida_b is not none %}
+                                    {{ "%.2f"|format(confronto.ida_b) }}
+                                {% else %}
+                                    —
+                                {% endif %}
+                            </td>
+
+                            <td>
+                                <strong>
+                                    {% if confronto.vencedor_id == confronto.time_b_id %}
+                                        ✅
+                                    {% endif %}
+                                    {{ confronto.time_b }}
+                                </strong>
+                                {% if confronto.cartoleiro_b %}
+                                    <br>
+                                    <small>{{ confronto.cartoleiro_b }}</small>
+                                {% endif %}
+                            </td>
+
+                            <td>{{ confronto.ranking_b }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <small>⚔️ Quartas de Final — rodadas 33 e 34.</small>
+
+        {% else %}
+            <p>⏳ Aguardando a definição dos classificados das oitavas de final.</p>
+        {% endif %}
+    </div>
+</div>
 
 </div>
 
