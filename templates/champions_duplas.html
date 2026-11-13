@@ -379,54 +379,57 @@
     {% endif %}
 
 
-    {# A final aparece quando a fase de semifinais já foi montada.
-       Os participantes são obtidos dinamicamente dos vencedores de S1 e S2. #}
-    {% if resultado.semifinais and resultado.semifinais|length == 2 %}
-        {% set semifinal_1 = resultado.semifinais[0] %}
-        {% set semifinal_2 = resultado.semifinais[1] %}
-        {% set finalista_a = semifinal_1.vencedor %}
-        {% set finalista_b = semifinal_2.vencedor %}
-
+    {# Final em jogo único, calculada pelo Python na rodada 34. #}
+    {% if resultado.final %}
+        {% set decisao = resultado.final %}
         <hr class="my-4">
         <section class="mb-5" aria-labelledby="titulo-grande-final">
             <div class="card border-warning shadow-lg overflow-hidden">
                 <div class="card-header bg-warning text-dark text-center py-3">
                     <div class="small fw-semibold">🏆 CHAMPIONS DE DUPLAS {{ ano }}</div>
                     <h2 id="titulo-grande-final" class="h3 fw-bold mb-0 mt-1">GRANDE FINAL</h2>
+                    <div class="small fw-semibold mt-1">Rodada 34 • Jogo único</div>
                 </div>
                 <div class="card-body text-center py-4 px-3">
                     <p class="text-muted mb-4">Vencedor da semifinal 1 × Vencedor da semifinal 2</p>
                     <div class="row align-items-center justify-content-center g-3">
                         <div class="col-12 col-md-5">
-                            <div class="p-3 rounded border h-100">
+                            <div class="p-3 rounded border h-100 {% if decisao.campeao and decisao.dupla_a and decisao.campeao.id == decisao.dupla_a.id %}border-warning bg-warning bg-opacity-10{% endif %}">
                                 <div class="small text-muted mb-2">Finalista 1 • S1</div>
-                                <h3 class="h4 fw-bold mb-2">
-                                    {% if finalista_a %}{{ finalista_a.nome }}{% else %}Vencedor S1{% endif %}
-                                </h3>
-                                {% if finalista_a %}
-                                    <div class="small text-muted">{{ finalista_a.times }}</div>
+                                <h3 class="h4 fw-bold mb-2">{% if decisao.dupla_a %}{{ decisao.dupla_a.nome }}{% else %}Vencedor S1{% endif %}</h3>
+                                {% if decisao.dupla_a %}<div class="small text-muted">{{ decisao.dupla_a.times }}</div>{% endif %}
+                                <div class="display-6 fw-bold mt-3">
+                                    {% if decisao.pontos_a is not none %}{{ "%.2f"|format(decisao.pontos_a) }}{% else %}—{% endif %}
+                                </div>
+                                {% if decisao.campeao and decisao.dupla_a and decisao.campeao.id == decisao.dupla_a.id %}
+                                    <div class="fw-bold text-success mt-2">🏆 CAMPEÃ</div>
                                 {% endif %}
                             </div>
                         </div>
-                        <div class="col-12 col-md-2">
-                            <span class="display-6 fw-bold" aria-label="contra">×</span>
-                        </div>
+                        <div class="col-12 col-md-2"><span class="display-6 fw-bold" aria-label="contra">×</span></div>
                         <div class="col-12 col-md-5">
-                            <div class="p-3 rounded border h-100">
+                            <div class="p-3 rounded border h-100 {% if decisao.campeao and decisao.dupla_b and decisao.campeao.id == decisao.dupla_b.id %}border-warning bg-warning bg-opacity-10{% endif %}">
                                 <div class="small text-muted mb-2">Finalista 2 • S2</div>
-                                <h3 class="h4 fw-bold mb-2">
-                                    {% if finalista_b %}{{ finalista_b.nome }}{% else %}Vencedor S2{% endif %}
-                                </h3>
-                                {% if finalista_b %}
-                                    <div class="small text-muted">{{ finalista_b.times }}</div>
+                                <h3 class="h4 fw-bold mb-2">{% if decisao.dupla_b %}{{ decisao.dupla_b.nome }}{% else %}Vencedor S2{% endif %}</h3>
+                                {% if decisao.dupla_b %}<div class="small text-muted">{{ decisao.dupla_b.times }}</div>{% endif %}
+                                <div class="display-6 fw-bold mt-3">
+                                    {% if decisao.pontos_b is not none %}{{ "%.2f"|format(decisao.pontos_b) }}{% else %}—{% endif %}
+                                </div>
+                                {% if decisao.campeao and decisao.dupla_b and decisao.campeao.id == decisao.dupla_b.id %}
+                                    <div class="fw-bold text-success mt-2">🏆 CAMPEÃ</div>
                                 {% endif %}
                             </div>
                         </div>
                     </div>
                     <hr class="my-4">
-                    {% if finalista_a and finalista_b %}
-                        <div class="fw-bold text-success">🏆 Finalistas definidos!</div>
-                        <div class="text-muted mt-1">Aguardando o início da grande decisão.</div>
+                    {% if decisao.campeao %}
+                        <div class="h3 fw-bold text-success mb-2">🏆 CAMPEÃ DA CHAMPIONS DE DUPLAS {{ ano }} 🏆</div>
+                        <div class="h2 fw-bold">{{ decisao.campeao.nome }}</div>
+                        <div class="text-muted">Título decidido em jogo único na rodada 34.</div>
+                    {% elif decisao.status == 'empate' %}
+                        <div class="fw-bold text-warning-emphasis">Empate na final — critério de desempate pendente.</div>
+                    {% elif decisao.dupla_a and decisao.dupla_b %}
+                        <div class="text-muted">Aguardando as pontuações da rodada 34.</div>
                     {% else %}
                         <div class="text-muted">Aguardando a definição dos finalistas.</div>
                     {% endif %}

@@ -2251,7 +2251,15 @@ def processar_champions(conn, ano, rodada):
             )
          
         elif rodada == 33:
-         processar_ida_quartas_champions(cursor, ano)             
+         processar_ida_quartas_champions(cursor, ano)     
+         
+        elif rodada == 34:
+
+            # Processa a volta das quartas e define os vencedores
+            processar_volta_quartas_champions(cursor, ano)
+
+            # Cria os dois confrontos das semifinais
+            criar_semifinais_champions(cursor, ano)       
 
         
                       
@@ -4795,3 +4803,310 @@ def processar_ida_quartas_champions(cursor, ano):
         "[Champions] Ida das quartas processada: "
         "4 confrontos atualizados."
     ) 
+    
+
+def processar_volta_quartas_champions(cursor, ano):
+
+    print("[Champions] Processando volta das quartas...")
+
+    # Localizar competição e fase
+    cursor.execute("""
+        SELECT c.id, cf.id
+        FROM competicoes c
+        JOIN competicao_fases cf
+            ON cf.competicao_id = c.id
+        WHERE c.tipo = 'champions'
+          AND c.ano = %s
+          AND LOWER(cf.nome_fase) = 'quartas de final'
+        LIMIT 1
+    """, (ano,))
+
+    dados = cursor.fetchone()
+
+    if not dados:
+        raise RuntimeError(
+            f"Quartas da Champions {ano} não encontradas."
+        )
+
+    competicao_id, fase_id = dados
+
+    # Localizar rodada 34
+    cursor.execute("""
+        SELECT id
+        FROM rodadas
+        WHERE ano = %s
+          AND numero = 34
+    """, (ano,))
+
+    rodada = cursor.fetchone()
+
+    if not rodada:
+        raise RuntimeError(
+            f"Rodada 34 de {ano} não encontrada."
+        )
+
+    rodada_id = rodada[0]
+
+    # Buscar os quatro confrontos
+    cursor.execute("""
+        SELECT
+            id,
+            time_a_id,
+            time_b_id,
+            ranking_a,
+            ranking_b
+        FROM competicao_confrontos
+        WHERE competicao_id = %s
+          AND fase_id = %s
+        ORDER BY ordem_na_fase
+    """, (competicao_id, fase_id))
+
+    confrontos = cursor.fetchall()
+
+    if len(confrontos) != 4:
+        raise RuntimeError(
+            f"Esperados 4 confrontos, encontrados {len(confrontos)}."
+        )
+
+    for (
+        confronto_id,
+        time_a_id,
+        time_b_id,
+        ranking_a,
+        ranking_b
+    ) in confrontos:
+
+        # Pontuação da ida (rodada 33)
+        cursor.execute("""
+            SELECT pontuacao_a, pontuacao_b
+            FROM competicao_confronto_jogos
+            WHERE confronto_id = %s
+              AND ordem = 1
+        """, (confronto_id,))
+
+        jogo_ida = cursor.fetchone()
+
+        if not jogo_ida or any(p is None for p in jogo_ida):
+            raise RuntimeError(
+                f"Ida incompleta no confronto {confronto_id}."
+            )
+
+        pontos_ida_a, pontos_ida_b = jogo_ida
+
+        # Pontuação da volta (rodada 34)
+        cursor.execute("""
+            SELECT time_id, pontos
+            FROM resultado_rodada
+            WHERE rodada_id = %s
+              AND time_id IN (%s, %s)
+        """, (rodada_id, time_a_id, time_b_id))
+
+        pontos = dict(cursor.fetchall())
+
+        if (
+            time_a_id not in pontos
+            or time_b_id not in pontos
+            or pontos[time_a_id] is None
+            or pontos[time_b_id] is None
+        ):
+            raise RuntimeError(
+                f"Pontuação incompleta no confronto {confronto_id} "
+                "da rodada 34."
+            )
+
+        pontos_volta_a = pontos[time_a_id]
+        pontos_volta_b = pontos[time_b_id]
+
+        # Registrar jogo da volta
+        cursor.execute("""
+            INSERT INTO competicao_confronto_jogos (
+                confronto_id,
+                rodada_id,
+                ordem,
+                pontuacao_a,
+                pontuacao_b,
+                processado_em
+            )
+            VALUES (%s, %s, 2, %s, %s, CURRENT_TIMESTAMP)
+            ON CONFLICT (confronto_id, ordem)
+            DO UPDATE SET
+                rodada_id = EXCLUDED.rodada_id,
+                pontuacao_a = EXCLUDED.pontuacao_a,
+                pontuacao_b = EXCLUDED.pontuacao_b,
+                processado_em = CURRENT_TIMESTAMP
+        """, (
+            confronto_id,
+            rodada_id,
+            pontos_volta_a,
+            pontos_volta_b
+        ))
+
+        # Somar ida e volta
+        total_a = pontos_ida_a + pontos_volta_a
+        total_b = pontos_ida_b + pontos_volta_b
+
+        # Definir classificado
+        if total_a > total_b:
+            vencedor_id = time_a_id
+            perdedor_id = time_b_id
+
+        elif total_b > total_a:
+            vencedor_id = time_b_id
+            perdedor_id = time_a_id
+
+        else:
+            # Desempate pelo ranking inicial
+            if ranking_a < ranking_b:
+                vencedor_id = time_a_id
+                perdedor_id = time_b_id
+            else:
+                vencedor_id = time_b_id
+                perdedor_id = time_a_id
+
+        # Finalizar confronto
+        cursor.execute("""
+            UPDATE competicao_confrontos
+            SET pontuacao_a = %s,
+                pontuacao_b = %s,
+                vencedor_id = %s,
+                perdedor_id = %s,
+                status = 'finalizado'
+            WHERE id = %s
+        """, (
+            total_a,
+            total_b,
+            vencedor_id,
+            perdedor_id,
+            confronto_id
+        ))
+
+    print(
+        "[Champions] Volta das quartas processada: "
+        "4 confrontos finalizados e classificados definidos."
+    )
+    
+
+def criar_semifinais_champions(cursor, ano):
+
+    print("[Champions] Criando confrontos das semifinais...")
+
+    # Localizar competição e fase das semifinais
+    cursor.execute("""
+        SELECT c.id, cf.id, cf.rodada
+        FROM competicoes c
+        JOIN competicao_fases cf
+            ON cf.competicao_id = c.id
+        WHERE c.tipo = 'champions'
+          AND c.ano = %s
+          AND LOWER(cf.nome_fase) IN (
+              'semifinais',
+              'semifinal',
+              'semifinais de final'
+          )
+        LIMIT 1
+    """, (ano,))
+
+    dados = cursor.fetchone()
+
+    if not dados:
+        raise RuntimeError(
+            f"Fase das semifinais da Champions {ano} não encontrada."
+        )
+
+    competicao_id, fase_id, rodada_fase = dados
+
+    if rodada_fase != 35:
+        raise RuntimeError(
+            f"Semifinais deveriam começar na rodada 35, "
+            f"mas a fase está configurada para {rodada_fase}."
+        )
+
+    # Evitar duplicação
+    cursor.execute("""
+        SELECT COUNT(*)
+        FROM competicao_confrontos
+        WHERE competicao_id = %s
+          AND fase_id = %s
+    """, (competicao_id, fase_id))
+
+    if cursor.fetchone()[0] > 0:
+        print("[Champions] Confrontos das semifinais já existem.")
+        return
+
+    # Buscar os quatro vencedores das quartas
+    cursor.execute("""
+        SELECT
+            cc.id,
+            cc.vencedor_id,
+            ct.ranking_inicial
+        FROM competicao_confrontos cc
+        JOIN competicao_fases cf
+            ON cf.id = cc.fase_id
+        JOIN competicao_times ct
+            ON ct.competicao_id = cc.competicao_id
+           AND ct.time_id = cc.vencedor_id
+        WHERE cc.competicao_id = %s
+          AND LOWER(cf.nome_fase) = 'quartas de final'
+          AND cc.status = 'finalizado'
+          AND cc.vencedor_id IS NOT NULL
+        ORDER BY cc.ordem_na_fase
+    """, (competicao_id,))
+
+    vencedores = cursor.fetchall()
+
+    if len(vencedores) != 4:
+        raise RuntimeError(
+            f"Esperados 4 classificados das quartas, "
+            f"encontrados {len(vencedores)}."
+        )
+
+    # Semifinal 1: vencedores das quartas 1 e 2
+    # Semifinal 2: vencedores das quartas 3 e 4
+    for indice in range(0, 4, 2):
+
+        origem_a, time_a, ranking_a = vencedores[indice]
+        origem_b, time_b, ranking_b = vencedores[indice + 1]
+
+        cursor.execute("""
+            INSERT INTO competicao_confrontos (
+                competicao_id,
+                fase_id,
+                rodada,
+                time_a_id,
+                time_b_id,
+                ranking_a,
+                ranking_b,
+                pontuacao_a,
+                pontuacao_b,
+                vencedor_id,
+                perdedor_id,
+                status,
+                origem_time_a_confronto_id,
+                origem_time_b_confronto_id,
+                ordem_na_fase,
+                lado_chave
+            )
+            VALUES (
+                %s, %s, %s,
+                %s, %s,
+                %s, %s,
+                NULL, NULL,
+                NULL, NULL,
+                'criado',
+                NULL, NULL,
+                %s,
+                NULL
+            )
+        """, (
+            competicao_id,
+            fase_id,
+            rodada_fase,
+            time_a,
+            time_b,
+            ranking_a,
+            ranking_b,
+            indice // 2 + 1
+        ))
+
+    print("[Champions] 2 confrontos das semifinais criados.")
+    

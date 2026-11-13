@@ -835,6 +835,93 @@
     </div>
 </div>
 
+
+<!-- ========================= -->
+<!-- SEMIFINAIS -->
+<!-- ========================= -->
+<div class="card">
+    <div class="card-header">
+        <h2>🏆 Semifinais</h2>
+        <span>Rodadas 35 e 36</span>
+    </div>
+
+    <div class="card-body">
+        {% if confrontos_semifinais is defined and confrontos_semifinais %}
+            <div style="overflow-x: auto;">
+                <table class="tabela">
+                    <thead>
+                        <tr>
+                            <th>#</th>
+                            <th>Ranking</th>
+                            <th>Time A</th>
+                            <th>Ida</th>
+                            <th>Volta</th>
+                            <th>Total</th>
+                            <th></th>
+                            <th>Total</th>
+                            <th>Volta</th>
+                            <th>Ida</th>
+                            <th>Time B</th>
+                            <th>Ranking</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for confronto in confrontos_semifinais %}
+                        <tr>
+                            <td>{{ confronto.ordem }}</td>
+                            <td>{{ confronto.ranking_a or "—" }}</td>
+
+                            <td>
+                                <strong>
+                                    {% if confronto.vencedor_id is not none
+                                          and confronto.vencedor_id == confronto.time_a_id %}
+                                        ✅
+                                    {% endif %}
+                                    {{ confronto.time_a or "A definir" }}
+                                </strong>
+                                {% if confronto.cartoleiro_a %}
+                                    <br><small>{{ confronto.cartoleiro_a }}</small>
+                                {% endif %}
+                            </td>
+
+                            <td>{{ "%.2f"|format(confronto.ida_a) if confronto.ida_a is not none else "—" }}</td>
+                            <td>{{ "%.2f"|format(confronto.volta_a) if confronto.volta_a is not none else "—" }}</td>
+                            <td><strong>{{ "%.2f"|format(confronto.total_a) if confronto.total_a is not none else "—" }}</strong></td>
+
+                            <td>×</td>
+
+                            <td><strong>{{ "%.2f"|format(confronto.total_b) if confronto.total_b is not none else "—" }}</strong></td>
+                            <td>{{ "%.2f"|format(confronto.volta_b) if confronto.volta_b is not none else "—" }}</td>
+                            <td>{{ "%.2f"|format(confronto.ida_b) if confronto.ida_b is not none else "—" }}</td>
+
+                            <td>
+                                <strong>
+                                    {% if confronto.vencedor_id is not none
+                                          and confronto.vencedor_id == confronto.time_b_id %}
+                                        ✅
+                                    {% endif %}
+                                    {{ confronto.time_b or "A definir" }}
+                                </strong>
+                                {% if confronto.cartoleiro_b %}
+                                    <br><small>{{ confronto.cartoleiro_b }}</small>
+                                {% endif %}
+                            </td>
+
+                            <td>{{ confronto.ranking_b or "—" }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <small>✅ Classificado para a final.</small>
+        {% else %}
+            <p>⏳ Aguardando os classificados das quartas de final.</p>
+        {% endif %}
+    </div>
+</div>
+
+
 </div>
 
 {% endblock %}

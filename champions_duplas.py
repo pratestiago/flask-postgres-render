@@ -92,6 +92,15 @@ def processar_champions_duplas(conn, ano, rodada_atual):
         if rodada_atual >= 33 and semifinais:
             semifinais = processar_volta_semifinais(cursor, ano, semifinais)
 
+        final = None
+        campeao = None
+        if rodada_atual >= 33 and semifinais:
+            final = montar_final(semifinais)
+
+        if rodada_atual >= 34 and final:
+            final = processar_final(cursor, ano, final)
+            campeao = final["campeao"]
+
         resultado = {
             "ranking": ranking,
             "grupos": grupos,
@@ -99,8 +108,8 @@ def processar_champions_duplas(conn, ano, rodada_atual):
             "oitavas": oitavas,
             "quartas": quartas,
             "semifinais": semifinais,
-            "final": None,
-            "campeao": None,
+            "final": final,
+            "campeao": campeao,
         }
 
         return resultado
@@ -944,3 +953,52 @@ def processar_volta_semifinais(cursor, ano, semifinais):
         confronto["status"] = "encerrado"
 
     return semifinais
+
+
+# =========================
+# GRANDE FINAL — JOGO ÚNICO (RODADA 34)
+# =========================
+
+def montar_final(semifinais):
+    """Monta S1 x S2 sem inventar finalistas ainda não definidos."""
+    if len(semifinais) != 2:
+        raise ValueError("São necessárias 2 semifinais para montar a final.")
+
+    return {
+        "rodada": 34,
+        "dupla_a": semifinais[0].get("vencedor"),
+        "dupla_b": semifinais[1].get("vencedor"),
+        "pontos_a": None,
+        "pontos_b": None,
+        "campeao": None,
+        "status": "aguardando",
+    }
+
+
+def processar_final(cursor, ano, final):
+    """Lê a rodada 34 e define a campeã pelo maior placar no jogo único."""
+    dupla_a = final.get("dupla_a")
+    dupla_b = final.get("dupla_b")
+    if not dupla_a or not dupla_b:
+        return final
+
+    pontos = buscar_pontos_rodada_duplas(cursor, ano, 34)
+    pontos_a = pontos.get(dupla_a["id"])
+    pontos_b = pontos.get(dupla_b["id"])
+    final["pontos_a"] = pontos_a
+    final["pontos_b"] = pontos_b
+
+    if pontos_a is None or pontos_b is None:
+        return final
+
+    if pontos_a > pontos_b:
+        final["campeao"] = dupla_a
+    elif pontos_b > pontos_a:
+        final["campeao"] = dupla_b
+    else:
+        # Não há regra de desempate da final definida: não atribuir título arbitrariamente.
+        final["status"] = "empate"
+        return final
+
+    final["status"] = "encerrado"
+    return final
