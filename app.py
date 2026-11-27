@@ -1586,6 +1586,83 @@ LEFT JOIN competicao_confronto_jogos jv
                 "vencedor_id": vencedor_id,
                 "status": status
             })
+            
+            
+        # ==============================
+        # CHAMPIONS - GRANDE FINAL
+        # ==============================
+        cursor.execute("""
+            SELECT
+                cc.ordem_na_fase,
+                cc.time_a_id,
+                ta.nome_time,
+                ca.nome,
+                cc.ranking_a,
+
+                cc.time_b_id,
+                tb.nome_time,
+                cb.nome,
+                cc.ranking_b,
+
+                cc.pontuacao_a,
+                cc.pontuacao_b,
+                cc.vencedor_id,
+                cc.status
+
+            FROM competicao_confrontos cc
+
+            JOIN competicao_fases cf
+                ON cf.id = cc.fase_id
+
+            LEFT JOIN times ta
+                ON ta.id = cc.time_a_id
+
+            LEFT JOIN cartoleiros ca
+                ON ca.id = ta.cartoleiro_id
+
+            LEFT JOIN times tb
+                ON tb.id = cc.time_b_id
+
+            LEFT JOIN cartoleiros cb
+                ON cb.id = tb.cartoleiro_id
+
+            WHERE cc.competicao_id = %s
+              AND LOWER(cf.nome_fase) = 'final'
+
+            ORDER BY cc.ordem_na_fase
+        """, (competicao_id,))
+
+        confrontos_final = []
+
+        for (
+            ordem,
+            time_a_id, time_a, cartoleiro_a, ranking_a,
+            time_b_id, time_b, cartoleiro_b, ranking_b,
+            pontuacao_a, pontuacao_b,
+            vencedor_id, status
+        ) in cursor.fetchall():
+
+            confrontos_final.append({
+                "ordem": ordem,
+
+                "time_a_id": time_a_id,
+                "time_a": time_a,
+                "cartoleiro_a": cartoleiro_a,
+                "ranking_a": ranking_a,
+
+                "time_b_id": time_b_id,
+                "time_b": time_b,
+                "cartoleiro_b": cartoleiro_b,
+                "ranking_b": ranking_b,
+
+                "pontuacao_a": pontuacao_a,
+                "pontuacao_b": pontuacao_b,
+
+                "vencedor_id": vencedor_id,
+                "status": status
+            })
+
+
 
     finally:
         cursor.close()
@@ -1605,6 +1682,7 @@ LEFT JOIN competicao_confronto_jogos jv
         confrontos_oitavas=confrontos_oitavas,
         confrontos_quartas=confrontos_quartas,
         confrontos_semifinais=confrontos_semifinais,
+        confrontos_final=confrontos_final,
     )
 
     

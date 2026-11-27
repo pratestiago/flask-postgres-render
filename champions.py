@@ -2259,7 +2259,21 @@ def processar_champions(conn, ano, rodada):
             processar_volta_quartas_champions(cursor, ano)
 
             # Cria os dois confrontos das semifinais
-            criar_semifinais_champions(cursor, ano)       
+            criar_semifinais_champions(cursor, ano)  
+            
+        elif rodada == 35:
+
+            # Processa a ida das semifinais
+            processar_ida_semifinais_champions(cursor, ano)     
+            
+        elif rodada == 36:
+
+            # Processa a volta das semifinais
+            processar_volta_semifinais_champions(cursor, ano)
+
+            # Cria o confronto da grande final
+            criar_final_champions(cursor, ano)    
+            
 
         
                       
@@ -5109,4 +5123,423 @@ def criar_semifinais_champions(cursor, ano):
         ))
 
     print("[Champions] 2 confrontos das semifinais criados.")
+    
+
+def processar_ida_semifinais_champions(cursor, ano):
+
+    print("[Champions] Processando ida das semifinais...")
+
+    # Localizar competição e fase
+    cursor.execute("""
+        SELECT c.id, cf.id
+        FROM competicoes c
+        JOIN competicao_fases cf
+            ON cf.competicao_id = c.id
+        WHERE c.tipo = 'champions'
+          AND c.ano = %s
+          AND LOWER(cf.nome_fase) = 'semifinal'
+        LIMIT 1
+    """, (ano,))
+
+    dados = cursor.fetchone()
+
+    if not dados:
+        raise RuntimeError(
+            f"Semifinal da Champions {ano} não encontrada."
+        )
+
+    competicao_id, fase_id = dados
+
+    # Localizar rodada 35
+    cursor.execute("""
+        SELECT id
+        FROM rodadas
+        WHERE ano = %s
+          AND numero = 35
+    """, (ano,))
+
+    rodada = cursor.fetchone()
+
+    if not rodada:
+        raise RuntimeError(
+            f"Rodada 35 de {ano} não encontrada."
+        )
+
+    rodada_id = rodada[0]
+
+    # Buscar os dois confrontos
+    cursor.execute("""
+        SELECT id, time_a_id, time_b_id
+        FROM competicao_confrontos
+        WHERE competicao_id = %s
+          AND fase_id = %s
+        ORDER BY ordem_na_fase
+    """, (competicao_id, fase_id))
+
+    confrontos = cursor.fetchall()
+
+    if len(confrontos) != 2:
+        raise RuntimeError(
+            f"Esperados 2 confrontos, encontrados {len(confrontos)}."
+        )
+
+    for confronto_id, time_a_id, time_b_id in confrontos:
+
+        # Buscar pontuações reais da rodada 35
+        cursor.execute("""
+            SELECT time_id, pontos
+            FROM resultado_rodada
+            WHERE rodada_id = %s
+              AND time_id IN (%s, %s)
+        """, (rodada_id, time_a_id, time_b_id))
+
+        pontos = dict(cursor.fetchall())
+
+        if (
+            time_a_id not in pontos
+            or time_b_id not in pontos
+            or pontos[time_a_id] is None
+            or pontos[time_b_id] is None
+        ):
+            raise RuntimeError(
+                f"Pontuação incompleta no confronto {confronto_id} "
+                "da rodada 35."
+            )
+
+        # Registrar jogo de ida
+        cursor.execute("""
+            INSERT INTO competicao_confronto_jogos (
+                confronto_id,
+                rodada_id,
+                ordem,
+                pontuacao_a,
+                pontuacao_b,
+                processado_em
+            )
+            VALUES (%s, %s, 1, %s, %s, CURRENT_TIMESTAMP)
+            ON CONFLICT (confronto_id, ordem)
+            DO UPDATE SET
+                rodada_id = EXCLUDED.rodada_id,
+                pontuacao_a = EXCLUDED.pontuacao_a,
+                pontuacao_b = EXCLUDED.pontuacao_b,
+                processado_em = CURRENT_TIMESTAMP
+        """, (
+            confronto_id,
+            rodada_id,
+            pontos[time_a_id],
+            pontos[time_b_id]
+        ))
+
+    # Marcar os confrontos como em andamento
+    cursor.execute("""
+        UPDATE competicao_confrontos
+        SET status = 'em_andamento'
+        WHERE competicao_id = %s
+          AND fase_id = %s
+    """, (competicao_id, fase_id))
+
+    print(
+        "[Champions] Ida das semifinais processada: "
+        "2 confrontos atualizados."
+    )
+
+def processar_volta_semifinais_champions(cursor, ano):
+
+    print("[Champions] Processando volta das semifinais...")
+
+    # Localizar competição e fase
+    cursor.execute("""
+        SELECT c.id, cf.id
+        FROM competicoes c
+        JOIN competicao_fases cf
+            ON cf.competicao_id = c.id
+        WHERE c.tipo = 'champions'
+          AND c.ano = %s
+          AND LOWER(cf.nome_fase) = 'semifinal'
+        LIMIT 1
+    """, (ano,))
+
+    dados = cursor.fetchone()
+
+    if not dados:
+        raise RuntimeError(
+            f"Semifinais da Champions {ano} não encontradas."
+        )
+
+    competicao_id, fase_id = dados
+
+    # Localizar rodada 36
+    cursor.execute("""
+        SELECT id
+        FROM rodadas
+        WHERE ano = %s
+          AND numero = 36
+    """, (ano,))
+
+    rodada = cursor.fetchone()
+
+    if not rodada:
+        raise RuntimeError(
+            f"Rodada 36 de {ano} não encontrada."
+        )
+
+    rodada_id = rodada[0]
+
+    # Buscar os dois confrontos
+    cursor.execute("""
+        SELECT
+            id,
+            time_a_id,
+            time_b_id,
+            ranking_a,
+            ranking_b
+        FROM competicao_confrontos
+        WHERE competicao_id = %s
+          AND fase_id = %s
+        ORDER BY ordem_na_fase
+    """, (competicao_id, fase_id))
+
+    confrontos = cursor.fetchall()
+
+    if len(confrontos) != 2:
+        raise RuntimeError(
+            f"Esperados 2 confrontos, encontrados {len(confrontos)}."
+        )
+
+    for (
+        confronto_id,
+        time_a_id,
+        time_b_id,
+        ranking_a,
+        ranking_b
+    ) in confrontos:
+
+        # Pontuação da ida (rodada 35)
+        cursor.execute("""
+            SELECT pontuacao_a, pontuacao_b
+            FROM competicao_confronto_jogos
+            WHERE confronto_id = %s
+              AND ordem = 1
+        """, (confronto_id,))
+
+        jogo_ida = cursor.fetchone()
+
+        if not jogo_ida or any(p is None for p in jogo_ida):
+            raise RuntimeError(
+                f"Ida incompleta no confronto {confronto_id}."
+            )
+
+        pontos_ida_a, pontos_ida_b = jogo_ida
+
+        # Pontuação da volta (rodada 36)
+        cursor.execute("""
+            SELECT time_id, pontos
+            FROM resultado_rodada
+            WHERE rodada_id = %s
+              AND time_id IN (%s, %s)
+        """, (rodada_id, time_a_id, time_b_id))
+
+        pontos = dict(cursor.fetchall())
+
+        if (
+            time_a_id not in pontos
+            or time_b_id not in pontos
+            or pontos[time_a_id] is None
+            or pontos[time_b_id] is None
+        ):
+            raise RuntimeError(
+                f"Pontuação incompleta no confronto {confronto_id} "
+                "da rodada 36."
+            )
+
+        pontos_volta_a = pontos[time_a_id]
+        pontos_volta_b = pontos[time_b_id]
+
+        # Registrar jogo da volta
+        cursor.execute("""
+            INSERT INTO competicao_confronto_jogos (
+                confronto_id,
+                rodada_id,
+                ordem,
+                pontuacao_a,
+                pontuacao_b,
+                processado_em
+            )
+            VALUES (%s, %s, 2, %s, %s, CURRENT_TIMESTAMP)
+            ON CONFLICT (confronto_id, ordem)
+            DO UPDATE SET
+                rodada_id = EXCLUDED.rodada_id,
+                pontuacao_a = EXCLUDED.pontuacao_a,
+                pontuacao_b = EXCLUDED.pontuacao_b,
+                processado_em = CURRENT_TIMESTAMP
+        """, (
+            confronto_id,
+            rodada_id,
+            pontos_volta_a,
+            pontos_volta_b
+        ))
+
+        # Somar ida e volta
+        total_a = pontos_ida_a + pontos_volta_a
+        total_b = pontos_ida_b + pontos_volta_b
+
+        # Definir classificado
+        if total_a > total_b:
+            vencedor_id = time_a_id
+            perdedor_id = time_b_id
+
+        elif total_b > total_a:
+            vencedor_id = time_b_id
+            perdedor_id = time_a_id
+
+        else:
+            # Desempate pelo ranking inicial
+            if ranking_a < ranking_b:
+                vencedor_id = time_a_id
+                perdedor_id = time_b_id
+            else:
+                vencedor_id = time_b_id
+                perdedor_id = time_a_id
+
+        # Finalizar confronto
+        cursor.execute("""
+            UPDATE competicao_confrontos
+            SET pontuacao_a = %s,
+                pontuacao_b = %s,
+                vencedor_id = %s,
+                perdedor_id = %s,
+                status = 'finalizado'
+            WHERE id = %s
+        """, (
+            total_a,
+            total_b,
+            vencedor_id,
+            perdedor_id,
+            confronto_id
+        ))
+
+    print(
+        "[Champions] Volta das semifinais processada: "
+        "2 confrontos finalizados e finalistas definidos."
+    )
+    
+    
+
+def criar_final_champions(cursor, ano):
+
+    print("[Champions] Criando confronto da grande final...")
+
+    cursor.execute("""
+        SELECT c.id, cf.id, cf.rodada
+        FROM competicoes c
+        JOIN competicao_fases cf
+            ON cf.competicao_id = c.id
+        WHERE c.tipo = 'champions'
+          AND c.ano = %s
+          AND LOWER(cf.nome_fase) = 'final'
+        LIMIT 1
+    """, (ano,))
+
+    dados = cursor.fetchone()
+
+    if not dados:
+        raise RuntimeError(
+            f"Final da Champions {ano} não encontrada."
+        )
+
+    competicao_id, fase_id, rodada_fase = dados
+
+    if rodada_fase != 37:
+        raise RuntimeError(
+            "A final deveria estar configurada para a rodada 37."
+        )
+
+    # Evitar duplicação da final
+    cursor.execute("""
+        SELECT COUNT(*)
+        FROM competicao_confrontos
+        WHERE competicao_id = %s
+          AND fase_id = %s
+    """, (competicao_id, fase_id))
+
+    if cursor.fetchone()[0] > 0:
+        print("[Champions] A final já existe.")
+        return
+
+    # Buscar os vencedores das semifinais
+    cursor.execute("""
+        SELECT
+            cc.id,
+            cc.vencedor_id,
+            ct.ranking_inicial
+        FROM competicao_confrontos cc
+        JOIN competicao_fases cf
+            ON cf.id = cc.fase_id
+        JOIN competicao_times ct
+            ON ct.competicao_id = cc.competicao_id
+           AND ct.time_id = cc.vencedor_id
+        WHERE cc.competicao_id = %s
+          AND LOWER(cf.nome_fase) = 'semifinal'
+          AND cc.status = 'finalizado'
+          AND cc.vencedor_id IS NOT NULL
+        ORDER BY cc.ordem_na_fase
+    """, (competicao_id,))
+
+    vencedores = cursor.fetchall()
+
+    if len(vencedores) != 2:
+        raise RuntimeError(
+            f"Esperados 2 finalistas, encontrados {len(vencedores)}."
+        )
+
+    origem_a, time_a, ranking_a = vencedores[0]
+    origem_b, time_b, ranking_b = vencedores[1]
+
+    if time_a == time_b:
+        raise RuntimeError("Finalistas duplicados.")
+
+    # Criar o confronto da grande final
+    cursor.execute("""
+        INSERT INTO competicao_confrontos (
+            competicao_id,
+            fase_id,
+            rodada,
+            time_a_id,
+            time_b_id,
+            ranking_a,
+            ranking_b,
+            pontuacao_a,
+            pontuacao_b,
+            vencedor_id,
+            perdedor_id,
+            status,
+            origem_time_a_confronto_id,
+            origem_time_b_confronto_id,
+            ordem_na_fase,
+            lado_chave
+        )
+        VALUES (
+            %s, %s, %s,
+            %s, %s,
+            %s, %s,
+            NULL, NULL,
+            NULL, NULL,
+            'criado',
+            %s, %s,
+            1,
+            NULL
+        )
+    """, (
+        competicao_id,
+        fase_id,
+        rodada_fase,
+        time_a,
+        time_b,
+        ranking_a,
+        ranking_b,
+        None,
+        None
+    ))
+
+    print("[Champions] Grande final criada com sucesso!")
     

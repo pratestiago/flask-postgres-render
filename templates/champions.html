@@ -921,6 +921,133 @@
     </div>
 </div>
 
+<!-- ========================= -->
+<!-- GRANDE FINAL -->
+<!-- ========================= -->
+<div class="card">
+    <div class="card-header">
+        <h2>🏆 Grande Final</h2>
+        <span>Rodada 37 — Jogo único</span>
+    </div>
+
+    <div class="card-body">
+
+        {% if confrontos_final is defined and confrontos_final %}
+
+            <div style="overflow-x: auto;">
+                <table class="tabela">
+                    <thead>
+                        <tr>
+                            <th>Ranking</th>
+                            <th>Time A</th>
+                            <th>Pontos</th>
+                            <th></th>
+                            <th>Pontos</th>
+                            <th>Time B</th>
+                            <th>Ranking</th>
+                        </tr>
+                    </thead>
+
+                    <tbody>
+                        {% for confronto in confrontos_final %}
+                        <tr>
+
+                            <td>{{ confronto.ranking_a or "—" }}</td>
+
+                            <td>
+                                <strong>
+                                    {% if confronto.status == 'finalizado'
+                                          and confronto.vencedor_id is not none
+                                          and confronto.vencedor_id == confronto.time_a_id %}
+                                        🏆
+                                    {% endif %}
+
+                                    {{ confronto.time_a or "A definir" }}
+                                </strong>
+
+                                {% if confronto.cartoleiro_a %}
+                                    <br><small>{{ confronto.cartoleiro_a }}</small>
+                                {% endif %}
+                            </td>
+
+                            <td>
+                                <strong>
+                                    {{ "%.2f"|format(confronto.pontuacao_a) if confronto.pontuacao_a is not none else "—" }}
+                                </strong>
+                            </td>
+
+                            <td>×</td>
+
+                            <td>
+                                <strong>
+                                    {{ "%.2f"|format(confronto.pontuacao_b) if confronto.pontuacao_b is not none else "—" }}
+                                </strong>
+                            </td>
+
+                            <td>
+                                <strong>
+                                    {% if confronto.status == 'finalizado'
+                                          and confronto.vencedor_id is not none
+                                          and confronto.vencedor_id == confronto.time_b_id %}
+                                        🏆
+                                    {% endif %}
+
+                                    {{ confronto.time_b or "A definir" }}
+                                </strong>
+
+                                {% if confronto.cartoleiro_b %}
+                                    <br><small>{{ confronto.cartoleiro_b }}</small>
+                                {% endif %}
+                            </td>
+
+                            <td>{{ confronto.ranking_b or "—" }}</td>
+
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            {% for confronto in confrontos_final %}
+
+                {% if confronto.status == 'finalizado'
+                      and confronto.vencedor_id is not none %}
+
+                    <div style="text-align: center; padding: 20px;">
+
+                        <h2>🏆 CAMPEÃO DA CHAMPIONS {{ ano }} 🏆</h2>
+
+                        {% if confronto.vencedor_id == confronto.time_a_id %}
+
+                            <h3>{{ confronto.time_a }}</h3>
+                            <p>{{ confronto.cartoleiro_a or "" }}</p>
+
+                        {% elif confronto.vencedor_id == confronto.time_b_id %}
+
+                            <h3>{{ confronto.time_b }}</h3>
+                            <p>{{ confronto.cartoleiro_b or "" }}</p>
+
+                        {% endif %}
+
+                    </div>
+
+                {% else %}
+
+                    <p>⏳ Aguardando a disputa da grande final.</p>
+
+                {% endif %}
+
+            {% endfor %}
+
+        {% else %}
+
+            <p>⏳ Aguardando os vencedores das semifinais.</p>
+
+        {% endif %}
+
+    </div>
+</div>
+
 
 </div>
 
