@@ -2272,7 +2272,12 @@ def processar_champions(conn, ano, rodada):
             processar_volta_semifinais_champions(cursor, ano)
 
             # Cria o confronto da grande final
-            criar_final_champions(cursor, ano)    
+            criar_final_champions(cursor, ano)
+        
+        elif rodada == 37:
+
+            # Processa a grande final e define o campeão
+            processar_final_champions(cursor, ano)        
             
 
         
@@ -5543,3 +5548,181 @@ def criar_final_champions(cursor, ano):
 
     print("[Champions] Grande final criada com sucesso!")
     
+
+
+
+def processar_final_champions(cursor, ano):
+
+    print("[Champions] Processando a grande final...")
+
+    # Buscar a fase final
+    cursor.execute("""
+        SELECT c.id, cf.id, cf.rodada
+        FROM competicoes c
+        JOIN competicao_fases cf
+            ON cf.competicao_id = c.id
+        WHERE c.tipo = 'champions'
+          AND c.ano = %s
+          AND LOWER(cf.nome_fase) = 'final'
+        LIMIT 1
+    """, (ano,))
+
+    dados = cursor.fetchone()
+
+    if not dados:
+        raise RuntimeError(
+            f"Final da Champions {ano} não encontrada."
+        )
+
+    competicao_id, fase_id, rodada_fase = dados
+
+    if rodada_fase != 37:
+        raise RuntimeError(
+            "A final deveria estar configurada para a rodada 37."
+        )
+
+    # Buscar o ID da rodada 37
+    cursor.execute("""
+        SELECT id
+        FROM rodadas
+        WHERE ano = %s
+          AND numero = 37
+    """, (ano,))
+
+    rodada = cursor.fetchone()
+
+    if not rodada:
+        raise RuntimeError("Rodada 37 não encontrada.")
+
+    rodada_id = rodada[0]
+
+    # Buscar o confronto da grande final
+    cursor.execute("""
+        SELECT
+            id,
+            time_a_id,
+            time_b_id,
+            ranking_a,
+            ranking_b
+        FROM competicao_confrontos
+        WHERE competicao_id = %s
+          AND fase_id = %s
+    """, (competicao_id, fase_id))
+
+    confrontos = cursor.fetchall()
+
+    if len(confrontos) != 1:
+        raise RuntimeError(
+            f"Esperado 1 confronto final, "
+            f"encontrados {len(confrontos)}."
+        )
+
+    (
+        confronto_id,
+        time_a_id,
+        time_b_id,
+        ranking_a,
+        ranking_b
+    ) = confrontos[0]
+
+    if (
+        time_a_id is None
+        or time_b_id is None
+        or time_a_id == time_b_id
+    ):
+        raise RuntimeError("Finalistas inválidos.")
+
+    # Buscar as pontuações dos finalistas
+    cursor.execute("""
+        SELECT time_id, pontos
+        FROM resultado_rodada
+        WHERE rodada_id = %s
+          AND time_id IN (%s, %s)
+    """, (rodada_id, time_a_id, time_b_id))
+
+    pontos = dict(cursor.fetchall())
+
+    if (
+        time_a_id not in pontos
+        or time_b_id not in pontos
+        or pontos[time_a_id] is None
+        or pontos[time_b_id] is None
+    ):
+        raise RuntimeError(
+            "Pontuação incompleta na grande final."
+        )
+
+    pontos_a = pontos[time_a_id]
+    pontos_b = pontos[time_b_id]
+
+    # Definir campeão e vice-campeão
+    if pontos_a > pontos_b:
+        vencedor_id = time_a_id
+        perdedor_id = time_b_id
+
+    elif pontos_b > pontos_a:
+        vencedor_id = time_b_id
+        perdedor_id = time_a_id
+
+    else:
+        # Desempate pelo ranking inicial
+        if (
+            ranking_a is None
+            or ranking_b is None
+            or ranking_a == ranking_b
+        ):
+            raise RuntimeError(
+                "Ranking inicial inválido para desempate."
+            )
+
+        if ranking_a < ranking_b:
+            vencedor_id = time_a_id
+            perdedor_id = time_b_id
+        else:
+            vencedor_id = time_b_id
+            perdedor_id = time_a_id
+
+    # Registrar o jogo único da final
+    cursor.execute("""
+        INSERT INTO competicao_confronto_jogos (
+            confronto_id,
+            rodada_id,
+            ordem,
+            pontuacao_a,
+            pontuacao_b,
+            processado_em
+        )
+        VALUES (%s, %s, 1, %s, %s, CURRENT_TIMESTAMP)
+        ON CONFLICT (confronto_id, ordem)
+        DO UPDATE SET
+            rodada_id = EXCLUDED.rodada_id,
+            pontuacao_a = EXCLUDED.pontuacao_a,
+            pontuacao_b = EXCLUDED.pontuacao_b,
+            processado_em = CURRENT_TIMESTAMP
+    """, (
+        confronto_id,
+        rodada_id,
+        pontos_a,
+        pontos_b
+    ))
+
+    # Finalizar o confronto
+    cursor.execute("""
+        UPDATE competicao_confrontos
+        SET pontuacao_a = %s,
+            pontuacao_b = %s,
+            vencedor_id = %s,
+            perdedor_id = %s,
+            status = 'finalizado'
+        WHERE id = %s
+    """, (
+        pontos_a,
+        pontos_b,
+        vencedor_id,
+        perdedor_id,
+        confronto_id
+    ))
+
+    print("[Champions] Grande final processada com sucesso!")
+    print(f"[Champions] Campeão: time ID {vencedor_id}")
+    print(f"[Champions] Vice-campeão: time ID {perdedor_id}")    
